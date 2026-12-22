@@ -20,6 +20,16 @@ html.light body {
   color: #111827;
 }
 
+::highlight(qn-note-search) {
+  background-color: #fde047;
+  color: #171717;
+}
+
+::highlight(qn-note-search-active) {
+  background-color: #fb923c;
+  color: #171717;
+}
+
 /* Full-screen surface that paints its own background under the status bar / home indicator. */
 .qn-safe-area {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);

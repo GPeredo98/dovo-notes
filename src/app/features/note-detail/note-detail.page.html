@@ -18,19 +18,78 @@
         (close)="closeRecentTab($event)"
         (rename)="onRenameNote($event)"
       />
+      <button
+        type="button"
+        class="shrink-0 rounded-lg p-2 text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/5"
+        title="Search note"
+        aria-label="Search note"
+        [attr.aria-expanded]="searchOpen()"
+        (click)="openSearch()"
+      >
+        <lucide-icon [img]="searchIcon" class="h-4 w-4"></lucide-icon>
+      </button>
     </div>
+    @if (searchOpen()) {
+      <div class="flex items-center gap-1 px-4 pb-3">
+        <input
+          #searchInput
+          type="search"
+          class="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-sm text-neutral-900 outline-none focus:border-cyan-600 dark:border-neutral-600 dark:text-neutral-100"
+          placeholder="Search in note"
+          aria-label="Search in note"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+          (keydown.escape)="closeSearch()"
+        />
+        <span class="shrink-0 text-xs text-neutral-500" aria-live="polite">
+          {{ currentMatch() + 1 }}/{{ matchCount() }}
+        </span>
+        <button type="button" class="rounded-lg p-2 text-neutral-600 hover:bg-black/5 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-white/5"
+          title="Previous match" aria-label="Previous match" [disabled]="currentMatch() <= 0" (click)="navigateMatch(-1)">
+          <lucide-icon [img]="previousIcon" class="h-4 w-4"></lucide-icon>
+        </button>
+        <button type="button" class="rounded-lg p-2 text-neutral-600 hover:bg-black/5 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-white/5"
+          title="Next match" aria-label="Next match" [disabled]="currentMatch() < 0 || currentMatch() >= matchCount() - 1" (click)="navigateMatch(1)">
+          <lucide-icon [img]="nextIcon" class="h-4 w-4"></lucide-icon>
+        </button>
+        <button type="button" class="rounded-lg p-2 text-neutral-600 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/5"
+          title="Close search" aria-label="Close search" (click)="closeSearch()">
+          <lucide-icon [img]="closeIcon" class="h-4 w-4"></lucide-icon>
+        </button>
+      </div>
+      @if (!searchSupported) {
+        <p class="px-4 pb-3 text-sm text-red-600" role="alert">Note search is not supported in this browser.</p>
+      }
+    }
   </header>
 
-  <div
-    #editor
-    class="flex-1 overflow-y-auto px-6 py-6 text-base leading-relaxed text-neutral-900 outline-none dark:text-neutral-100"
-    contenteditable="true"
-    spellcheck="false" 
-    autocorrect="off" 
-    autocapitalize="off"
-    (beforeinput)="onEditorBeforeInput($event)"
-    (input)="onContentInput()"
-  ></div>
+  <div class="relative min-h-0 flex-1">
+    <div
+      #editor
+      class="h-full overflow-y-auto px-6 py-6 text-base leading-relaxed text-neutral-900 outline-none dark:text-neutral-100"
+      contenteditable="true"
+      spellcheck="false"
+      autocorrect="off"
+      autocapitalize="off"
+      (beforeinput)="onEditorBeforeInput($event)"
+      (input)="onContentInput()"
+      (scroll)="updateScrollState()"
+    ></div>
+    <button
+      type="button"
+      class="absolute bottom-4 right-4 rounded-full bg-neutral-800 p-3 text-white shadow-lg transition-opacity duration-300 hover:bg-neutral-700 motion-reduce:transition-none dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+      [class.opacity-0]="!canScrollDown()"
+      [class.opacity-100]="canScrollDown()"
+      [class.pointer-events-none]="!canScrollDown()"
+      [attr.tabindex]="canScrollDown() ? null : -1"
+      [attr.aria-hidden]="!canScrollDown()"
+      title="Scroll to bottom"
+      aria-label="Scroll to bottom"
+      (click)="scrollToBottom()"
+    >
+      <lucide-icon [img]="downIcon" class="h-5 w-5"></lucide-icon>
+    </button>
+  </div>
 
   <footer class="relative border-t border-neutral-200/70 dark:border-neutral-700/70">
     @if (showColorPanel()) {

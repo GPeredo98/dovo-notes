@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ArrowLeft, LucideAngularModule, Pin, Settings2, Trash2 } from 'lucide-angular';
+import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, LucideAngularModule, Pin, Search, Settings2, Trash2, X } from 'lucide-angular';
 import { NotesFacade } from '../../application/notes.facade';
 import { ChecklistEditorService } from '../../application/services/checklist-editor.service';
 import { CodeBlockEditorService } from '../../application/services/code-block-editor.service';
@@ -26,6 +26,7 @@ import { FormattingToolbarComponent } from '../../shared/ui/formatting-toolbar/f
 import { GadgetsToolbarComponent } from '../../shared/ui/gadgets-toolbar/gadgets-toolbar.component';
 import { RecentTabsComponent } from '../../shared/ui/recent-tabs/recent-tabs.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
+import { findNoteMatches } from './note-search';
 
 @Component({
   selector: 'qn-note-detail-page',
@@ -55,8 +56,21 @@ export class NoteDetailPage {
   protected readonly pinIcon = Pin;
   protected readonly trashIcon = Trash2;
   protected readonly settingsIcon = Settings2;
+  protected readonly searchIcon = Search;
+  protected readonly closeIcon = X;
+  protected readonly previousIcon = ChevronLeft;
+  protected readonly nextIcon = ChevronRight;
+  protected readonly downIcon = ArrowDown;
+  protected readonly searchOpen = signal(false);
+  protected readonly searchQuery = signal('');
+  protected readonly matchCount = signal(0);
+  protected readonly currentMatch = signal(-1);
+  protected readonly canScrollDown = signal(false);
+  protected readonly searchSupported = typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
 
   private readonly editor = viewChild<ElementRef<HTMLDivElement>>('editor');
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private matches: Range[] = [];
 
   private readonly saveContent = debounce((id: string, html: string) => this.facade.updateContent(id, html), 300);
   private detachTableEditor: (() => void) | null = null;
@@ -75,11 +89,43 @@ export class NoteDetailPage {
       this.detachDividerEditor = this.dividerEditor.attach(editorEl.nativeElement);
       this.detachCodeBlockEditor = this.codeBlockEditor.attach(editorEl.nativeElement);
     });
+    effect((onCleanup) => {
+      const editor = this.editor()?.nativeElement;
+      if (!editor) {
+        return;
+      }
+      const update = () => {
+        this.updateScrollState();
+        if (this.searchOpen()) {
+          this.refreshMatches(false);
+        }
+      };
+      const mutationObserver = new MutationObserver(update);
+      mutationObserver.observe(editor, { childList: true, characterData: true, subtree: true });
+      const resizeObserver = new ResizeObserver(() => this.updateScrollState());
+      resizeObserver.observe(editor);
+      editor.addEventListener('load', update, true);
+      const frame = requestAnimationFrame(update);
+      onCleanup(() => {
+        mutationObserver.disconnect();
+        resizeObserver.disconnect();
+        editor.removeEventListener('load', update, true);
+        cancelAnimationFrame(frame);
+      });
+    });
+    effect(() => {
+      this.searchInput()?.nativeElement.focus();
+    });
+    effect(() => {
+      this.id();
+      untracked(() => this.closeSearch());
+    });
     inject(DestroyRef).onDestroy(() => {
       this.detachTableEditor?.();
       this.detachChecklistEditor?.();
       this.detachDividerEditor?.();
       this.detachCodeBlockEditor?.();
+      this.clearHighlights();
     });
 
     effect(() => {
@@ -110,6 +156,82 @@ export class NoteDetailPage {
       }
       editorEl.nativeElement.innerHTML = note?.contentHtml ?? '';
     });
+  }
+
+  protected openSearch(): void {
+    this.searchOpen.set(true);
+  }
+
+  protected closeSearch(): void {
+    this.searchOpen.set(false);
+    this.searchQuery.set('');
+    this.matches = [];
+    this.matchCount.set(0);
+    this.currentMatch.set(-1);
+    this.clearHighlights();
+  }
+
+  protected onSearchInput(event: Event): void {
+    this.searchQuery.set((event.target as HTMLInputElement).value);
+    this.refreshMatches(true);
+  }
+
+  protected navigateMatch(direction: number): void {
+    const index = this.currentMatch() + direction;
+    if (index < 0 || index >= this.matches.length) {
+      return;
+    }
+    this.currentMatch.set(index);
+    this.paintHighlights();
+    this.scrollToMatch();
+  }
+
+  protected updateScrollState(): void {
+    const editor = this.editor()?.nativeElement;
+    this.canScrollDown.set(!!editor && editor.scrollHeight - editor.clientHeight - editor.scrollTop > 1);
+  }
+
+  protected scrollToBottom(): void {
+    const editor = this.editor()?.nativeElement;
+    editor?.scrollTo({ top: editor.scrollHeight, behavior: 'smooth' });
+  }
+
+  private refreshMatches(scroll: boolean): void {
+    const editor = this.editor()?.nativeElement;
+    this.matches = editor && this.searchSupported ? findNoteMatches(editor, this.searchQuery()) : [];
+    this.matchCount.set(this.matches.length);
+    this.currentMatch.set(this.matches.length ? Math.min(Math.max(this.currentMatch(), 0), this.matches.length - 1) : -1);
+    this.paintHighlights();
+    if (scroll && this.matches.length) {
+      this.scrollToMatch();
+    }
+  }
+
+  private paintHighlights(): void {
+    if (!this.searchSupported) {
+      return;
+    }
+    CSS.highlights.set('qn-note-search', new Highlight(...this.matches));
+    const active = this.matches[this.currentMatch()];
+    CSS.highlights.set('qn-note-search-active', new Highlight(...(active ? [active] : [])));
+  }
+
+  private clearHighlights(): void {
+    if (this.searchSupported) {
+      CSS.highlights.delete('qn-note-search');
+      CSS.highlights.delete('qn-note-search-active');
+    }
+  }
+
+  private scrollToMatch(): void {
+    const editor = this.editor()?.nativeElement;
+    const match = this.matches[this.currentMatch()];
+    if (!editor || !match) {
+      return;
+    }
+    const rect = match.getBoundingClientRect();
+    const editorRect = editor.getBoundingClientRect();
+    editor.scrollBy({ top: rect.top - editorRect.top - editor.clientHeight / 2 + rect.height / 2, behavior: 'smooth' });
   }
 
   protected onContentInput(): void {
